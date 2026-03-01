@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>VibeCity: AI Chronicles</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <script src="https://cdn.jsdelivr.net"></script>
+    <style>
+        body { margin: 0; background: #000; overflow: hidden; font-family: 'Courier New', Courier, monospace; }
+        #ui-overlay { position: absolute; top: 10px; left: 10px; color: #0f0; pointer-events: none; text-shadow: 2px 2px #000; }
+        .btn-panel { position: absolute; bottom: 20px; width: 100%; display: flex; justify-content: space-around; pointer-events: none; }
+        .control-btn { width: 60px; height: 60px; background: rgba(255,255,255,0.2); border: 2px solid #fff; border-radius: 50%; pointer-events: auto; color: white; display: flex; align-items: center; justify-content: center; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div id="ui-overlay">
+    <div id="stats">Bloodline: ??? | HP: 100 | Score: 0</div>
+    <div id="ai-log" style="font-size: 12px; color: #aaa; margin-top: 5px;">AI Mind: Observing world...</div>
+</div>
+
+<div class="btn-panel">
+    <div style="display: grid; grid-template-columns: repeat(3, 60px);">
+        <div></div><div class="control-btn" id="up">U</div><div></div>
+        <div class="control-btn" id="left">L</div><div></div><div class="control-btn" id="right">R</div>
+        <div></div><div class="control-btn" id="down">D</div><div></div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 10px;">
+        <div class="control-btn" id="ability" style="background: gold; color: black; width: 80px; border-radius: 10px;">ABILITY</div>
+        <div class="control-btn" id="save" style="background: #2ecc71; height: 30px; font-size: 10px;">SAVE</div>
+    </div>
+</div>
+
+<script>
+// --- CORE GAME DATA ---
+const BLOODLINES = {
+    "Dragonborn": "Strength Boost", "Elf": "Puzzle Master", 
+    "Shadow": "Stealth", "Phoenix": "Revive", "Wolf": "Speed"
+};
+
+let gameState = {
+    hp: 100, score: 0, 
+    bloodline: Object.keys(BLOODLINES)[Math.floor(Math.random()*5)],
+    revived: false, pos: {x: 400, y: 300},
+    worldAge: 0
+};
+
+// --- PHASER ENGINE ---
+const config = {
+    type: Phaser.AUTO,
+    width: window.innerWidth,
+    height: window.innerHeight,
+    parent: 'game-container',
+    physics: { default: 'arcade' },
+    scene: { preload: preload, create: create, update: update }
+};
+
+const game = new Phaser.Game(config);
+let player, enemies, npcs, directorAI;
+
+function preload() {
+    this.textures.addCanvas('p_tex', createCharTexture('#00ffcc'));
+    this.textures.addCanvas('e_tex', createCharTexture('#ff4444'));
+    this.textures.addCanvas('n_tex', createCharTexture('#ffff00'));
+}
+
+function create() {
+    player = this.physics.add.sprite(gameState.pos.x, gameState.pos.y, 'p_tex');
+    player.setCollideWorldBounds(true);
+
+    enemies = this.physics.add.group();
+    npcs = this.physics.add.group();
+
+    // AI Mind Logic: The "Director" manages world difficulty
+    directorAI = setInterval(() => {
+        gameState.worldAge++;
+        document.getElementById('ai-log').innerText = "AI Mind: " + (gameState.worldAge % 2 == 0 ? "Spawning challenges..." : "Monitoring progress...");
+        if(enemies.countActive() < 3) spawnEnemy(this);
+    }, 5000);
+
+    // Initial NPC
+    npcs.create(200, 200, 'n_tex');
+
+    // Overlaps
+    this.physics.add.overlap(player, enemies, handleCombat, null, this);
+    this.physics.add.overlap(player, npcs, handleConversation, null, this);
+
+    // Button Listeners
+    setupControls();
+    updateUI();
+}
+
+function update() {
+    let speed = gameState.bloodline === "Wolf" ? 300 : 160;
+    player.setVelocity(0);
+
+    if (moveInput.up) player.setVelocityY(-speed);
+    if (moveInput.down) player.setVelocityY(speed);
+    if (moveInput.left) player.setVelocityX(-speed);
+    if (moveInput.right) player.setVelocityX(speed);
+}
+
+// --- SYSTEMS ---
+
+function handleCombat(p, e) {
+    e.destroy();
+    beep(150, 100); 
+    
+    let winChance = (gameState.bloodline === "Dragonborn") ? 0.8 : 0.5;
+    if(Math.random() < winChance) {
+        gameState.score += 100;
+        alert("VICTORY! +100 Score");
+    } else {
+        gameState.hp -= 40;
+        if(gameState.hp <= 0) {
+            if(gameState.bloodline === "Phoenix" && !gameState.revived) {
+                gameState.hp = 50; gameState.revived = true;
+                alert("🔥 PHOENIX REVIVAL!");
+            } else {
+                alert("GAME OVER! Resetting world...");
+                resetGame();
+            }
+        }
+    }
+    updateUI();
+}
+
+function handleConversation() {
+    const lines = ["Be careful of the Wyrm!", "Use your " + gameState.bloodline + " ability!", "Press Save to keep progress."];
+    document.getElementById('ai-log').innerText = "NPC: " + lines[Math.floor(Math.random()*lines.length)];
+}
+
+function spawnEnemy(scene) {
+    let x = Phaser.Math.Between(50, window.innerWidth - 50);
+    let y = Phaser.Math.Between(50, window.innerHeight - 200);
+    enemies.create(x, y, 'e_tex');
+}
+
+// --- UTILS ---
+let moveInput = { up: false, down: false, left: false, right: false };
+
+function setupControls() {
+    const bind = (id, key) => {
+        let el = document.getElementById(id);
+        el.onmousedown = el.ontouchstart = () => moveInput[key] = true;
+        el.onmouseup = el.ontouchend = () => moveInput[key] = false;
+    };
+    bind('up', 'up'); bind('down', 'down'); bind('left', 'left'); bind('right', 'right');
+
+    document.getElementById('save').onclick = () => {
+        localStorage.setItem('vibe_save', JSON.stringify(gameState));
+        document.getElementById('ai-log').innerText = "AI Mind: Timeline Saved.";
+        beep(800, 50);
+    };
+
+    document.getElementById('ability').onclick = () => {
+        alert("Special Ability: " + BLOODLINES[gameState.bloodline] + " activated!");
+        beep(1200, 200);
+    };
+}
+
+function updateUI() {
+    document.getElementById('stats').innerText = `${gameState.bloodline} | HP: ${gameState.hp} | Score: ${gameState.score}`;
+}
+
+function resetGame() {
+    localStorage.removeItem('vibe_save');
+    location.reload();
+}
+
+function beep(freq, duration) {
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    osc.connect(audioCtx.destination);
+    osc.start();
+    setTimeout(() => osc.stop(), duration);
+}
+
+function createCharTexture(color) {
+    let c = document.createElement('canvas');
+    c.width = c.height = 32;
+    let ctx = c.getContext('2d');
+    ctx.fillStyle = color;
+    ctx.fillRect(0,0,32,32);
+    return c;
+}
+
+// Auto-Load on startup
+window.onload = () => {
+    let saved = localStorage.getItem('vibe_save');
+    if(saved) {
+        gameState = JSON.parse(saved);
+        updateUI();
+    }
+};
+</script>
+</body>
+</html>
